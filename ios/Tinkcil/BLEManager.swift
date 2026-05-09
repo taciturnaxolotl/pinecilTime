@@ -44,6 +44,7 @@ class BLEManager: NSObject {
     private let bleQueue = DispatchQueue(label: "sh.dunkirk.tinkcil.ble", qos: .userInitiated)
     private let timerQueue = DispatchQueue.main
     private let operationQueue = DispatchQueue(label: "sh.dunkirk.tinkcil.operations", qos: .userInitiated)
+    private var isAutoConnectPaused = false
     private var lastBulkDataTime: Date = .distantPast
     private var pendingWrites: [CBUUID: UInt16] = [:]
     private var settingReadCompletions: [CBUUID: (UInt16?) -> Void] = [:]
@@ -81,6 +82,7 @@ class BLEManager: NSObject {
         guard centralManager.state == .poweredOn else { return }
 
         isReconnecting = reconnecting
+        isAutoConnectPaused = false
         scanTimer?.invalidate()
         discoveredDevices.removeAll()
         connectionState = .scanning
@@ -104,6 +106,32 @@ class BLEManager: NSObject {
         }
     }
 
+    func pauseAutoConnect() {
+        isAutoConnectPaused = true
+        quickConnectTimer?.invalidate()
+        quickConnectTimer = nil
+        // Leave scanTimer running so it expires naturally and reveals the "Scan Again" button
+    }
+
+    func resumeAutoConnect() {
+        isAutoConnectPaused = false
+        if !isScanning && isReconnecting {
+            // Scan timed out while dropdown was open — restart it now
+            startScanning(reconnecting: true)
+            return
+        }
+        guard isScanning else { return }
+        timerQueue.async { [weak self] in
+            guard let self else { return }
+            self.scanTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in
+                self?.stopScanning()
+            }
+            if let timer = self.scanTimer {
+                RunLoop.main.add(timer, forMode: .common)
+            }
+        }
+    }
+
     func stopScanning() {
         scanTimer?.invalidate()
         scanTimer = nil
@@ -115,7 +143,10 @@ class BLEManager: NSObject {
             if discoveredDevices.count == 1 {
                 connect(to: discoveredDevices[0])
             } else if isReconnecting && discoveredDevices.isEmpty {
-                startScanning(reconnecting: true)
+                if !isAutoConnectPaused {
+                    startScanning(reconnecting: true)
+                }
+                // else: dropdown is open — leave isScanning = false so "Scan Again" appears
             } else {
                 connectionState = .disconnected
             }
@@ -603,8 +634,8 @@ extension BLEManager: CBCentralManagerDelegate {
                 self.discoveredDevices.append(peripheral)
             }
 
-            // On first device found, start a short grace window.
-            // If no second device appears within 1s, connect immediately.
+            guard !self.isAutoConnectPaused else { return }
+
             if self.discoveredDevices.count == 1 && isNew {
                 self.quickConnectTimer?.invalidate()
                 self.quickConnectTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
@@ -612,7 +643,6 @@ extension BLEManager: CBCentralManagerDelegate {
                     self.stopScanning()
                 }
             } else if self.discoveredDevices.count > 1 {
-                // Multiple devices found — cancel quick connect, let full scan run
                 self.quickConnectTimer?.invalidate()
                 self.quickConnectTimer = nil
             }
