@@ -38,6 +38,7 @@ class BLEManager: NSObject {
     private var discoveredCharacteristics: [CBUUID: CBCharacteristic] = [:]
     private var pollTimer: Timer?
     private var scanTimer: Timer?
+    private var quickConnectTimer: Timer?
     private let bleQueue = DispatchQueue(label: "sh.dunkirk.tinkcil.ble", qos: .userInitiated)
     private let timerQueue = DispatchQueue.main
     private let operationQueue = DispatchQueue(label: "sh.dunkirk.tinkcil.operations", qos: .userInitiated)
@@ -102,6 +103,8 @@ class BLEManager: NSObject {
     func stopScanning() {
         scanTimer?.invalidate()
         scanTimer = nil
+        quickConnectTimer?.invalidate()
+        quickConnectTimer = nil
         centralManager.stopScan()
         isScanning = false
         if connectionState == .scanning {
@@ -576,8 +579,23 @@ extension BLEManager: CBCentralManagerDelegate {
                         rssi RSSI: NSNumber) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            if !self.discoveredDevices.contains(where: { $0.identifier == peripheral.identifier }) {
+            let isNew = !self.discoveredDevices.contains(where: { $0.identifier == peripheral.identifier })
+            if isNew {
                 self.discoveredDevices.append(peripheral)
+            }
+
+            // On first device found, start a short grace window.
+            // If no second device appears within 1s, connect immediately.
+            if self.discoveredDevices.count == 1 && isNew {
+                self.quickConnectTimer?.invalidate()
+                self.quickConnectTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+                    guard let self, self.discoveredDevices.count == 1 else { return }
+                    self.stopScanning()
+                }
+            } else if self.discoveredDevices.count > 1 {
+                // Multiple devices found — cancel quick connect, let full scan run
+                self.quickConnectTimer?.invalidate()
+                self.quickConnectTimer = nil
             }
         }
     }

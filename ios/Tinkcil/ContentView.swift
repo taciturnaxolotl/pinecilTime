@@ -399,103 +399,15 @@ struct ContentView: View {
 
             VStack(spacing: 20) {
                 if case .error(let message) = bleManager.connectionState {
-                    Image(systemName: "bluetooth.slash")
-                        .font(.system(size: 36))
-                        .foregroundStyle(.secondary)
-                        .padding(.bottom, 4)
-                        .accessibilityHidden(true)
-
-                    Text(message)
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-
-                    Text(String(localized: "bluetooth_off_message"))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-
-                    Button(String(localized: "connection_scan_again")) {
-                        Haptics.light()
-                        bleManager.startScanning()
-                    }
-                    .buttonStyle(.borderedProminent)
-
-                    Button("Try Demo") {
-                        Haptics.light()
-                        bleManager.startDemoMode()
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                } else if bleManager.isScanning || bleManager.connectionState.isConnecting {
-                    ProgressView()
-                        .scaleEffect(1.2)
-                        .padding(.bottom, 4)
-                        .accessibilityLabel(bleManager.connectionState.isConnecting ? "Connecting to device" : "Scanning for device")
-
-                    Text(bleManager.connectionState.isConnecting ? String(localized: "connection_connecting") : String(localized: "connection_scanning"))
-                        .font(.headline)
-
-                    Text(String(localized: "connection_looking_for_iron"))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    scanningErrorView(message: message)
+                } else if bleManager.connectionState.isConnecting {
+                    scanningSpinnerView(label: String(localized: "connection_connecting"))
                 } else if bleManager.discoveredDevices.count > 1 {
-                    Image(systemName: "antenna.radiowaves.left.and.right")
-                        .font(.system(size: 36))
-                        .foregroundStyle(.secondary)
-                        .padding(.bottom, 4)
-                        .accessibilityHidden(true)
-
-                    Text(String(localized: "connection_multiple_devices"))
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-
-                    VStack(spacing: 8) {
-                        ForEach(bleManager.discoveredDevices, id: \.identifier) { peripheral in
-                            Button {
-                                Haptics.light()
-                                bleManager.connect(to: peripheral)
-                            } label: {
-                                Text(peripheral.name ?? String(localized: "common_unknown"))
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
-                        }
-                    }
-
-                    Button(String(localized: "connection_scan_again")) {
-                        Haptics.light()
-                        bleManager.startScanning()
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 4)
+                    devicePickerView
+                } else if bleManager.isScanning {
+                    scanningSpinnerView(label: String(localized: "connection_scanning"))
                 } else {
-                    Image(systemName: "antenna.radiowaves.left.and.right.slash")
-                        .font(.system(size: 36))
-                        .foregroundStyle(.secondary)
-                        .padding(.bottom, 4)
-                        .accessibilityHidden(true)
-
-                    Text(String(localized: "connection_no_device_found"))
-                        .font(.headline)
-                        .accessibilityAddTraits(.isHeader)
-
-                    Button(String(localized: "connection_scan_again")) {
-                        Haptics.light()
-                        bleManager.startScanning()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityLabel("Scan for device")
-                    .accessibilityHint("Searches for nearby soldering iron")
-
-                    Button("Try Demo") {
-                        Haptics.light()
-                        bleManager.startDemoMode()
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Try demo mode")
-                    .accessibilityHint("Experience the app with simulated soldering iron data")
+                    noDeviceView
                 }
             }
             .padding(32)
@@ -503,6 +415,102 @@ struct ContentView: View {
             .shadow(color: .black.opacity(0.2), radius: 20)
             .accessibilityElement(children: .contain)
         }
+    }
+
+    private func scanningSpinnerView(label: String) -> some View {
+        VStack(spacing: 20) {
+            ProgressView()
+                .scaleEffect(1.2)
+                .padding(.bottom, 4)
+                .accessibilityLabel(label)
+            Text(label)
+                .font(.headline)
+            Text(String(localized: "connection_looking_for_iron"))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func scanningErrorView(message: String) -> some View {
+        VStack(spacing: 20) {
+            Image(systemName: "bluetooth.slash")
+                .font(.system(size: 36))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text(String(localized: "bluetooth_off_message"))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            scanAgainButton
+            demoButton
+        }
+    }
+
+    private var devicePickerView: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "antenna.radiowaves.left.and.right")
+                .font(.system(size: 36))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(String(localized: "connection_multiple_devices"))
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 8) {
+                ForEach(bleManager.discoveredDevices, id: \.identifier) { peripheral in
+                    Button {
+                        Haptics.light()
+                        bleManager.connect(to: peripheral)
+                    } label: {
+                        Text(peripheral.name ?? String(localized: "common_unknown"))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            if bleManager.isScanning {
+                Label(String(localized: "connection_still_scanning"), systemImage: "dot.radiowaves.left.and.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                scanAgainButton
+            }
+        }
+    }
+
+    private var noDeviceView: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "antenna.radiowaves.left.and.right.slash")
+                .font(.system(size: 36))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(String(localized: "connection_no_device_found"))
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            scanAgainButton
+                .accessibilityHint("Searches for nearby soldering iron")
+            demoButton
+                .accessibilityHint("Experience the app with simulated soldering iron data")
+        }
+    }
+
+    private var scanAgainButton: some View {
+        Button(String(localized: "connection_scan_again")) {
+            Haptics.light()
+            bleManager.startScanning()
+        }
+        .buttonStyle(.borderedProminent)
+    }
+
+    private var demoButton: some View {
+        Button("Try Demo") {
+            Haptics.light()
+            bleManager.startDemoMode()
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
     }
 
     // MARK: - iPad Connected View
