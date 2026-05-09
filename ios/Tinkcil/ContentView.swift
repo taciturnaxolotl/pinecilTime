@@ -631,10 +631,12 @@ struct ContentView: View {
         switch newState {
         case .connected:
             Haptics.success()
+            UIApplication.shared.isIdleTimerDisabled = true
         case .disconnected:
             if oldState.isConnected {
                 Haptics.warning()
             }
+            UIApplication.shared.isIdleTimerDisabled = false
         case .scanning:
             Haptics.light()
         default:
