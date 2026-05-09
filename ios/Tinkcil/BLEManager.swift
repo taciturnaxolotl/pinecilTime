@@ -13,6 +13,7 @@ class BLEManager: NSObject {
 
     var isScanning = true
     var isReconnecting = false
+    var wasIntentionalDisconnect = false
     var isDataFresh = true
     var discoveredDevices: [CBPeripheral] = []
     var connectedPeripheral: CBPeripheral?
@@ -82,6 +83,7 @@ class BLEManager: NSObject {
         guard centralManager.state == .poweredOn else { return }
 
         isReconnecting = reconnecting
+        wasIntentionalDisconnect = false
         isAutoConnectPaused = false
         scanTimer?.invalidate()
         discoveredDevices.removeAll()
@@ -140,7 +142,7 @@ class BLEManager: NSObject {
         centralManager.stopScan()
         isScanning = false
         if connectionState == .scanning {
-            if discoveredDevices.count == 1 {
+            if discoveredDevices.count == 1 && !isAutoConnectPaused {
                 connect(to: discoveredDevices[0])
             } else if isReconnecting && discoveredDevices.isEmpty {
                 if !isAutoConnectPaused {
@@ -159,6 +161,8 @@ class BLEManager: NSObject {
         connectedPeripheral = peripheral
         peripheral.delegate = self
         centralManager.connect(peripheral, options: nil)
+        wasIntentionalDisconnect = false
+        isAutoConnectPaused = false
     }
 
     func disconnect() {
@@ -200,6 +204,11 @@ class BLEManager: NSObject {
         discoveredCharacteristics.removeAll()
         temperatureHistory.clear()
         lastError = nil
+
+        // Scan for devices but don't auto-connect — let user pick manually
+        startScanning()
+        wasIntentionalDisconnect = true
+        isAutoConnectPaused = true
     }
 
     @MainActor
@@ -638,13 +647,23 @@ extension BLEManager: CBCentralManagerDelegate {
 
             if self.discoveredDevices.count == 1 && isNew {
                 self.quickConnectTimer?.invalidate()
-                self.quickConnectTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
+                self.quickConnectTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: false) { [weak self] _ in
                     guard let self, self.discoveredDevices.count == 1 else { return }
                     self.stopScanning()
                 }
             } else if self.discoveredDevices.count > 1 {
                 self.quickConnectTimer?.invalidate()
                 self.quickConnectTimer = nil
+                if isNew {
+                    // Reset scan timer so user gets a full window to pick from the list
+                    self.scanTimer?.invalidate()
+                    self.scanTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in
+                        self?.stopScanning()
+                    }
+                    if let timer = self.scanTimer {
+                        RunLoop.main.add(timer, forMode: .common)
+                    }
+                }
             }
         }
     }
@@ -677,6 +696,8 @@ extension BLEManager: CBCentralManagerDelegate {
             self.isDataFresh = false
             self.connectedPeripheral = nil
             self.discoveredCharacteristics.removeAll()
+            // Skip reconnect if disconnect() already handled this (intentional or already scanning)
+            guard self.connectionState != .disconnected && !self.wasIntentionalDisconnect else { return }
             self.startScanning(reconnecting: true)
         }
     }

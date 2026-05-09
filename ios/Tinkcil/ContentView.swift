@@ -61,7 +61,9 @@ struct ContentView: View {
         }
         .onChange(of: bleManager.isDataFresh) { _, isFresh in
             if !isFresh && isTopBarExpanded && bleManager.connectionState.isConnected {
-                isTopBarExpanded = false
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                    isTopBarExpanded = false
+                }
             }
         }
         .onChange(of: bleManager.lastError) { _, error in
@@ -185,17 +187,7 @@ struct ContentView: View {
                                 .lineLimit(1)
                         }
                     default:
-                        if bleManager.isReconnecting {
-                            HStack(spacing: 6) {
-                                ProgressView().scaleEffect(0.7)
-                                Text(String(format: String(localized: "connection_reconnecting_to"), bleManager.deviceName))
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                            }
-                            .accessibilityLabel(String(format: String(localized: "connection_reconnecting_to"), bleManager.deviceName))
-                        } else if bleManager.connectionState.isConnected {
+                        if bleManager.connectionState.isConnected {
                             Text(bleManager.deviceName)
                                 .font(.subheadline.bold())
                                 .lineLimit(1)
@@ -205,6 +197,16 @@ struct ContentView: View {
                                 .accessibilityAddTraits(.isHeader)
                                 .opacity(bleManager.isDataFresh ? 1 : 0.35)
                                 .animation(.easeInOut(duration: 0.2), value: bleManager.isDataFresh)
+                        } else if bleManager.isReconnecting {
+                            HStack(spacing: 6) {
+                                ProgressView().scaleEffect(0.7)
+                                Text(String(format: String(localized: "connection_reconnecting_to"), bleManager.deviceName))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                            }
+                            .accessibilityLabel(String(format: String(localized: "connection_reconnecting_to"), bleManager.deviceName))
                         } else if bleManager.isScanning {
                             HStack(spacing: 6) {
                                 ProgressView().scaleEffect(0.7)
@@ -228,7 +230,7 @@ struct ContentView: View {
 
                     Spacer(minLength: 8)
 
-                    if bleManager.connectionState.isConnected && !bleManager.isReconnecting {
+                    if bleManager.connectionState.isConnected {
                         HStack(spacing: 12) {
                             statItem(value: String(format: "%.1f", bleManager.liveData.watts), unit: "W")
                                 .accessibilityLabel("Power")
@@ -258,6 +260,7 @@ struct ContentView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(bleManager.connectionState.isConnected && !bleManager.isDataFresh)
             .accessibilityLabel(isTopBarExpanded ? "Collapse device details" : "Expand device details")
             .accessibilityHint("Shows detailed device information and settings")
             .accessibilityAddTraits(.isButton)
@@ -268,7 +271,7 @@ struct ContentView: View {
                     Divider()
                         .padding(.horizontal, 20)
 
-                    if bleManager.connectionState.isConnected && !bleManager.isReconnecting {
+                    if bleManager.connectionState.isConnected {
                         deviceDetailStats
                             .padding(.horizontal, 20)
                             .padding(.bottom, 8)
@@ -344,6 +347,22 @@ struct ContentView: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 4)
                             }
+                            ForEach(bleManager.discoveredDevices, id: \.identifier) { peripheral in
+                                Button {
+                                    Haptics.light()
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                        isTopBarExpanded = false
+                                    }
+                                    bleManager.connect(to: peripheral)
+                                } label: {
+                                    Text(peripheral.name ?? String(localized: "common_unknown"))
+                                        .font(.subheadline.weight(.medium))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                                }
+                                .buttonStyle(.plain)
+                            }
                             if !bleManager.isScanning && !bleManager.connectionState.isConnecting {
                                 Button {
                                     Haptics.light()
@@ -360,13 +379,15 @@ struct ContentView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
-                            Button("Try Demo") {
-                                Haptics.light()
-                                bleManager.startDemoMode()
+                            if bleManager.discoveredDevices.isEmpty && !bleManager.wasIntentionalDisconnect {
+                                Button("Try Demo") {
+                                    Haptics.light()
+                                    bleManager.startDemoMode()
+                                }
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .buttonStyle(.plain)
                             }
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .buttonStyle(.plain)
                         }
                         .padding(.horizontal, 20)
                         .padding(.bottom, 12)
@@ -660,18 +681,20 @@ struct ContentView: View {
             }
         case .disconnected:
             UIApplication.shared.isIdleTimerDisabled = false
-            if oldState.isConnected {
-                Haptics.warning()
-                isTopBarExpanded = false
-            } else {
-                // Initial scan finished with no device — expand to show retry
+            if !bleManager.wasIntentionalDisconnect {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                     isTopBarExpanded = true
                 }
             }
         case .scanning:
-            if oldState.isConnected {
-                isTopBarExpanded = false
+            if bleManager.wasIntentionalDisconnect {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                    isTopBarExpanded = true
+                }
+            } else if oldState.isConnected {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                    isTopBarExpanded = false
+                }
             } else if !bleManager.isReconnecting {
                 Haptics.light()
             }

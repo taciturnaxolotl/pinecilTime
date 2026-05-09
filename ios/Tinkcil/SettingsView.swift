@@ -358,8 +358,9 @@ struct ConfigurationView: View {
 // MARK: - Diagnostics View
 
 struct DiagnosticsView: View {
+    @Environment(\.dismiss) var dismiss
     let bleManager: BLEManager
-    
+
     var body: some View {
         List {
             Section(String(localized: "section_device_info")) {
@@ -396,6 +397,7 @@ struct DiagnosticsView: View {
                 Button(role: .destructive) {
                     Haptics.warning()
                     bleManager.disconnect()
+                    dismiss()
                 } label: {
                     HStack {
                         Spacer()
