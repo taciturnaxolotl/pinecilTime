@@ -13,6 +13,7 @@ class BLEManager: NSObject {
 
     var isScanning = true
     var isReconnecting = false
+    var isDataFresh = true
     var discoveredDevices: [CBPeripheral] = []
     var connectedPeripheral: CBPeripheral?
     var connectionState: ConnectionState = .disconnected
@@ -113,6 +114,8 @@ class BLEManager: NSObject {
         if connectionState == .scanning {
             if discoveredDevices.count == 1 {
                 connect(to: discoveredDevices[0])
+            } else if isReconnecting && discoveredDevices.isEmpty {
+                startScanning(reconnecting: true)
             } else {
                 connectionState = .disconnected
             }
@@ -424,12 +427,14 @@ class BLEManager: NSObject {
             self.pollTimer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
                 guard let self else { return }
                 Task { @MainActor in
-                    if Date().timeIntervalSince(self.lastBulkDataTime) > 2.0 {
+                    let elapsed = Date().timeIntervalSince(self.lastBulkDataTime)
+                    if elapsed > 2.0 {
                         if let peripheral = self.connectedPeripheral {
                             self.centralManager.cancelPeripheralConnection(peripheral)
                         }
                         return
                     }
+                    self.isDataFresh = elapsed < 0.4
                     self.readBulkData()
                 }
             }
@@ -444,6 +449,7 @@ class BLEManager: NSObject {
     private func startPolling() {
         stopPolling()
         lastBulkDataTime = Date()
+        isDataFresh = true
         updatePollingInterval(0.1)
 
         Task { @MainActor in
@@ -524,6 +530,8 @@ class BLEManager: NSObject {
         switch characteristic.uuid {
             case IronOSUUIDs.bulkLiveData:
                 lastBulkDataTime = Date()
+                isDataFresh = true
+                isReconnecting = false
                 liveData.updateFromBulkData(value)
                 recordTemperature()
 
@@ -636,6 +644,7 @@ extension BLEManager: CBCentralManagerDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.stopPolling()
+            self.isDataFresh = false
             self.connectedPeripheral = nil
             self.discoveredCharacteristics.removeAll()
             self.startScanning(reconnecting: true)

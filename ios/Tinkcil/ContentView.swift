@@ -81,11 +81,13 @@ struct ContentView: View {
                 )
                 .padding(.horizontal, 20)
                 .padding(.vertical, 120)
+                .opacity(bleManager.isDataFresh ? 1 : 0.35)
+                .animation(.easeInOut(duration: 0.2), value: bleManager.isDataFresh)
                 .accessibilityLabel("Temperature history graph")
                 .accessibilityHint("Visual representation of temperature over time")
             }
 
-            if bleManager.connectionState.isConnected {
+            if bleManager.connectionState.isConnected || bleManager.isReconnecting {
                 connectedView
             } else {
                 scanningView
@@ -97,7 +99,7 @@ struct ContentView: View {
 
     private var iPadBody: some View {
         ZStack {
-            if bleManager.connectionState.isConnected {
+            if bleManager.connectionState.isConnected || bleManager.isReconnecting {
                 connectedViewRegular
             } else {
                 scanningView
@@ -115,29 +117,37 @@ struct ContentView: View {
 
             Spacer()
 
-            // Big temperature number
-            temperatureDisplay
+            VStack(spacing: 0) {
+                // Big temperature number
+                temperatureDisplay
 
-            // Target indicator
-            if isHeating {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.right")
-                        .font(.caption)
-                    Text("\(bleManager.liveData.setpoint)°")
-                        .font(.title3.monospacedDigit())
+                // Target indicator
+                if isHeating {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.right")
+                            .font(.caption)
+                        Text("\(bleManager.liveData.setpoint)°")
+                            .font(.title3.monospacedDigit())
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 8)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Target temperature \(bleManager.liveData.setpoint) degrees")
                 }
-                .foregroundStyle(.secondary)
-                .padding(.top, 8)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Target temperature \(bleManager.liveData.setpoint) degrees")
             }
+            .opacity(bleManager.isDataFresh ? 1 : 0.35)
+            .animation(.easeInOut(duration: 0.2), value: bleManager.isDataFresh)
 
             Spacer()
+
 
             // Bottom slider panel
             sliderPanel
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
+                .opacity(bleManager.isDataFresh ? 1 : 0.35)
+                .animation(.easeInOut(duration: 0.2), value: bleManager.isDataFresh)
+                .disabled(bleManager.isReconnecting)
         }
     }
 
@@ -153,46 +163,57 @@ struct ContentView: View {
                 }
             } label: {
                 HStack(spacing: 16) {
-                    // Device name
-                    Text(bleManager.deviceName)
-                        .font(.subheadline.bold())
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .accessibilityLabel("Device name")
-                        .accessibilityValue(bleManager.deviceName)
-                        .accessibilityAddTraits(.isHeader)
+                    // Device name / reconnecting indicator
+                    if bleManager.isReconnecting {
+                        HStack(spacing: 6) {
+                            ProgressView().scaleEffect(0.7)
+                            Text(String(format: String(localized: "connection_reconnecting_to"), bleManager.deviceName))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        .accessibilityLabel(String(format: String(localized: "connection_reconnecting_to"), bleManager.deviceName))
+                    } else {
+                        Text(bleManager.deviceName)
+                            .font(.subheadline.bold())
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .accessibilityLabel("Device name")
+                            .accessibilityValue(bleManager.deviceName)
+                            .accessibilityAddTraits(.isHeader)
+                            .opacity(bleManager.isDataFresh ? 1 : 0.35)
+                            .animation(.easeInOut(duration: 0.2), value: bleManager.isDataFresh)
+                    }
 
                     Spacer(minLength: 8)
 
-                    // Stats
-                    HStack(spacing: 12) {
-                        statItem(value: String(format: "%.1f", bleManager.liveData.watts), unit: "W")
-                            .accessibilityLabel("Power")
-                            .accessibilityValue("\(String(format: "%.1f", bleManager.liveData.watts)) watts")
-                        statItem(value: String(format: "%.1f", bleManager.liveData.voltage), unit: "V")
-                            .accessibilityLabel("Voltage")
-                            .accessibilityValue("\(String(format: "%.1f", bleManager.liveData.voltage)) volts")
-                        statItem(value: "\(bleManager.liveData.powerPercent)", unit: "%")
-                            .accessibilityLabel("Power level")
-                            .accessibilityValue("\(bleManager.liveData.powerPercent) percent")
-                    }
-                    .layoutPriority(1)
+                    if !bleManager.isReconnecting {
+                        // Stats
+                        HStack(spacing: 12) {
+                            statItem(value: String(format: "%.1f", bleManager.liveData.watts), unit: "W")
+                                .accessibilityLabel("Power")
+                                .accessibilityValue("\(String(format: "%.1f", bleManager.liveData.watts)) watts")
+                            statItem(value: String(format: "%.1f", bleManager.liveData.voltage), unit: "V")
+                                .accessibilityLabel("Voltage")
+                                .accessibilityValue("\(String(format: "%.1f", bleManager.liveData.voltage)) volts")
+                            statItem(value: "\(bleManager.liveData.powerPercent)", unit: "%")
+                                .accessibilityLabel("Power level")
+                                .accessibilityValue("\(bleManager.liveData.powerPercent) percent")
 
-                    // Mode indicator
-                    if let mode = bleManager.liveData.mode {
-                        Image(systemName: mode.icon)
-                            .font(.caption)
-                            .foregroundStyle(mode.isActive ? .orange : .secondary)
-                            .accessibilityLabel("Operating mode")
-                            .accessibilityValue(mode.displayName)
+                            // Mode indicator
+                            if let mode = bleManager.liveData.mode {
+                                Image(systemName: mode.icon)
+                                    .font(.caption)
+                                    .foregroundStyle(mode.isActive ? .orange : .secondary)
+                                    .accessibilityLabel("Operating mode")
+                                    .accessibilityValue(mode.displayName)
+                            }
+                        }
+                        .layoutPriority(1)
+                        .opacity(bleManager.isDataFresh ? 1 : 0.35)
+                        .animation(.easeInOut(duration: 0.2), value: bleManager.isDataFresh)
                     }
-                    
-                    // Expand chevron
-                    Image(systemName: "chevron.down")
-                        .font(.caption2)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(isTopBarExpanded ? 180 : 0))
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)

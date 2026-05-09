@@ -1249,6 +1249,39 @@
         }
       }
     },
+    "connection_reconnecting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecting..."
+          }
+        }
+      }
+    },
+    "connection_reconnecting_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for your iron"
+          }
+        }
+      }
+    },
+    "connection_reconnecting_to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecting to %@…"
+          }
+        }
+      }
+    },
     "connection_scan_again" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1351,28 +1384,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "扫描中..."
-          }
-        }
-      }
-    },
-    "connection_reconnecting" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reconnecting..."
-          }
-        }
-      }
-    },
-    "connection_reconnecting_subtitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Looking for your iron"
           }
         }
       }
