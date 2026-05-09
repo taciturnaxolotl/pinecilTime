@@ -114,8 +114,8 @@ class BLEManager: NSObject {
     }
 
     func connect(to peripheral: CBPeripheral) {
-        stopScanning()
         connectionState = .connecting
+        stopScanning()
         connectedPeripheral = peripheral
         peripheral.delegate = self
         centralManager.connect(peripheral, options: nil)
