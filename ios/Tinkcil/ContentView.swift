@@ -19,6 +19,7 @@ struct ContentView: View {
     @State private var showingError = false
     @State private var lastConnectionState: BLEManager.ConnectionState = .disconnected
     @State private var lastMode: OperatingMode?
+    @State private var hasEverConnected = false
 
     private var isRegularWidth: Bool {
         horizontalSizeClass == .regular
@@ -159,9 +160,9 @@ struct ContentView: View {
                 Haptics.light()
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                     isTopBarExpanded.toggle()
-                    if isTopBarExpanded && bleManager.isReconnecting {
+                    if isTopBarExpanded {
                         bleManager.pauseAutoConnect()
-                    } else if !isTopBarExpanded && bleManager.isReconnecting {
+                    } else {
                         bleManager.resumeAutoConnect()
                     }
                 }
@@ -331,11 +332,14 @@ struct ContentView: View {
                                         .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
                                 }
                                 .buttonStyle(.plain)
+                                .opacity(!hasEverConnected && !bleManager.isReconnecting && (bleManager.isScanning || bleManager.connectionState.isConnecting) && bleManager.discoveredDevices.count == 1 ? 0.6 : 1.0)
+                                .animation(.easeInOut(duration: 0.2), value: bleManager.discoveredDevices.count)
                             }
                             if !bleManager.isScanning && !bleManager.connectionState.isConnecting {
                                 Button {
                                     Haptics.light()
                                     bleManager.startScanning()
+                                    bleManager.pauseAutoConnect()
                                 } label: {
                                     HStack {
                                         Image(systemName: "arrow.clockwise")
@@ -376,11 +380,14 @@ struct ContentView: View {
                                         .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
                                 }
                                 .buttonStyle(.plain)
+                                .opacity(!hasEverConnected && !bleManager.isReconnecting && (bleManager.isScanning || bleManager.connectionState.isConnecting) && bleManager.discoveredDevices.count == 1 ? 0.6 : 1.0)
+                                .animation(.easeInOut(duration: 0.2), value: bleManager.discoveredDevices.count)
                             }
                             if !bleManager.isScanning && !bleManager.connectionState.isConnecting {
                                 Button {
                                     Haptics.light()
                                     bleManager.startScanning()
+                                    bleManager.pauseAutoConnect()
                                 } label: {
                                     HStack {
                                         Image(systemName: "arrow.clockwise")
@@ -394,7 +401,7 @@ struct ContentView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
-                            if bleManager.discoveredDevices.isEmpty && !bleManager.wasIntentionalDisconnect {
+                            if bleManager.discoveredDevices.isEmpty && !bleManager.wasIntentionalDisconnect && !hasEverConnected {
                                 Button {
                                     Haptics.light()
                                     bleManager.startDemoMode()
@@ -695,6 +702,7 @@ struct ContentView: View {
         switch newState {
         case .connected:
             Haptics.success()
+            hasEverConnected = true
             UIApplication.shared.isIdleTimerDisabled = true
             withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                 isTopBarExpanded = false

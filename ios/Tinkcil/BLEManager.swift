@@ -145,11 +145,11 @@ class BLEManager: NSObject {
             if discoveredDevices.count == 1 && !isAutoConnectPaused {
                 connect(to: discoveredDevices[0])
             } else if isReconnecting && discoveredDevices.isEmpty {
-                if !isAutoConnectPaused {
-                    startScanning(reconnecting: true)
-                }
-                // else: dropdown is open — leave isScanning = false so "Scan Again" appears
+                // Timed out with no devices — give up, let drawer open
+                isReconnecting = false
+                connectionState = .disconnected
             } else {
+                isReconnecting = false
                 connectionState = .disconnected
             }
         }
