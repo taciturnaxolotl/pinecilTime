@@ -11,7 +11,7 @@ class BLEManager: NSObject {
 
     // MARK: - State
 
-    var isScanning = false
+    var isScanning = true
     var isReconnecting = false
     var discoveredDevices: [CBPeripheral] = []
     var connectedPeripheral: CBPeripheral?
