@@ -405,7 +405,9 @@ struct ContentView: View {
                 } else if bleManager.discoveredDevices.count > 1 {
                     devicePickerView
                 } else if bleManager.isScanning {
-                    scanningSpinnerView(label: String(localized: "connection_scanning"))
+                    scanningSpinnerView(label: bleManager.isReconnecting
+                        ? String(localized: "connection_reconnecting")
+                        : String(localized: "connection_scanning"))
                 } else {
                     noDeviceView
                 }
@@ -425,7 +427,9 @@ struct ContentView: View {
                 .accessibilityLabel(label)
             Text(label)
                 .font(.headline)
-            Text(String(localized: "connection_looking_for_iron"))
+            Text(bleManager.isReconnecting
+                 ? String(localized: "connection_reconnecting_subtitle")
+                 : String(localized: "connection_looking_for_iron"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

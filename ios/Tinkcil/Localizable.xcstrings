@@ -1355,6 +1355,28 @@
         }
       }
     },
+    "connection_reconnecting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecting..."
+          }
+        }
+      }
+    },
+    "connection_reconnecting_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for your iron"
+          }
+        }
+      }
+    },
     "connection_still_scanning" : {
       "extractionState" : "manual",
       "localizations" : {

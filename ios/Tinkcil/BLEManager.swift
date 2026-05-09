@@ -12,6 +12,7 @@ class BLEManager: NSObject {
     // MARK: - State
 
     var isScanning = false
+    var isReconnecting = false
     var discoveredDevices: [CBPeripheral] = []
     var connectedPeripheral: CBPeripheral?
     var connectionState: ConnectionState = .disconnected
@@ -42,6 +43,7 @@ class BLEManager: NSObject {
     private let bleQueue = DispatchQueue(label: "sh.dunkirk.tinkcil.ble", qos: .userInitiated)
     private let timerQueue = DispatchQueue.main
     private let operationQueue = DispatchQueue(label: "sh.dunkirk.tinkcil.operations", qos: .userInitiated)
+    private var lastBulkDataTime: Date = .distantPast
     private var pendingWrites: [CBUUID: UInt16] = [:]
     private var settingReadCompletions: [CBUUID: (UInt16?) -> Void] = [:]
     private var operationTimeouts: [CBUUID: DispatchWorkItem] = [:]
@@ -74,9 +76,10 @@ class BLEManager: NSObject {
 
     // MARK: - Public Methods
 
-    func startScanning() {
+    func startScanning(reconnecting: Bool = false) {
         guard centralManager.state == .poweredOn else { return }
 
+        isReconnecting = reconnecting
         scanTimer?.invalidate()
         discoveredDevices.removeAll()
         connectionState = .scanning
@@ -421,6 +424,12 @@ class BLEManager: NSObject {
             self.pollTimer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
                 guard let self else { return }
                 Task { @MainActor in
+                    if Date().timeIntervalSince(self.lastBulkDataTime) > 2.0 {
+                        if let peripheral = self.connectedPeripheral {
+                            self.centralManager.cancelPeripheralConnection(peripheral)
+                        }
+                        return
+                    }
                     self.readBulkData()
                 }
             }
@@ -434,6 +443,7 @@ class BLEManager: NSObject {
 
     private func startPolling() {
         stopPolling()
+        lastBulkDataTime = Date()
         updatePollingInterval(0.1)
 
         Task { @MainActor in
@@ -513,6 +523,7 @@ class BLEManager: NSObject {
         
         switch characteristic.uuid {
             case IronOSUUIDs.bulkLiveData:
+                lastBulkDataTime = Date()
                 liveData.updateFromBulkData(value)
                 recordTemperature()
 
@@ -625,9 +636,9 @@ extension BLEManager: CBCentralManagerDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.stopPolling()
-            self.connectionState = .disconnected
             self.connectedPeripheral = nil
             self.discoveredCharacteristics.removeAll()
+            self.startScanning(reconnecting: true)
         }
     }
 }
