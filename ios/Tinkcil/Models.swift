@@ -75,25 +75,14 @@ struct TemperaturePoint: Identifiable {
 
 // MARK: - Circular Buffer
 
-@Observable
-class CircularBuffer<T> {
+struct CircularBuffer<T> {
     private var buffer: [T]
     private var writeIndex = 0
-    private(set) var isFull = false
-    private var cachedElements: [T]?
-    private var cacheInvalidated = false
+    private(set) var elements: [T] = []
     let capacity: Int
 
-    var elements: [T] {
-        if cacheInvalidated {
-            cachedElements = computeElements()
-            cacheInvalidated = false
-        }
-        return cachedElements ?? computeElements()
-    }
-
     var count: Int {
-        isFull ? capacity : writeIndex
+        elements.count
     }
 
     init(capacity: Int) {
@@ -102,36 +91,32 @@ class CircularBuffer<T> {
         self.buffer.reserveCapacity(capacity)
     }
 
-    func append(_ element: T) {
+    mutating func append(_ element: T) {
         if buffer.count < capacity {
             buffer.append(element)
             writeIndex = buffer.count
             if writeIndex == capacity {
-                isFull = true
                 writeIndex = 0
             }
         } else {
             buffer[writeIndex] = element
             writeIndex = (writeIndex + 1) % capacity
-            isFull = true
         }
-        cacheInvalidated = true
+        elements = makeElements()
     }
 
-    func clear() {
+    mutating func clear() {
         buffer.removeAll(keepingCapacity: true)
         writeIndex = 0
-        isFull = false
-        cachedElements = nil
-        cacheInvalidated = false
+        elements = []
     }
 
-    private func computeElements() -> [T] {
-        if isFull {
-            return Array(buffer[writeIndex...]) + Array(buffer[..<writeIndex])
-        } else {
-            return Array(buffer[..<writeIndex])
+    private func makeElements() -> [T] {
+        let count = buffer.count
+        if count > 0 {
+            return Array(buffer[writeIndex..<count]) + Array(buffer[0..<writeIndex])
         }
+        return []
     }
 }
 
